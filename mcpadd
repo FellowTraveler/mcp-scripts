@@ -254,6 +254,9 @@ add_one() {
       if [ -z "${CONGRESS_API_KEY:-}" ]; then
         echo "Warning: CONGRESS_API_KEY not set — get_recent_bills and other direct Congress.gov tools will not work" >&2
       fi
+      if [ -z "${COURT_LISTENER_API_KEY:-}" ]; then
+        echo "Warning: COURT_LISTENER_API_KEY not set — court-opinion search will not work (CourtListener requires a key)" >&2
+      fi
       local dir="$SRC_DIR/us-legal-mcp"
       ensure_npm_clone "https://github.com/FellowTraveler/us-legal-mcp" "$dir"
       claude mcp add -s "$SCOPE" us-legal \

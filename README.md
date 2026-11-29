@@ -123,8 +123,8 @@ Add to `~/.zshrc` or `~/.bashrc` as needed:
 export PERPLEXITY_API_KEY="..."   # perplexity-ask
 export BRAVE_API_KEY="..."        # brave-search
 export N8N_API_KEY="..."          # n8n
-export CONGRESS_API_KEY="..."     # us-legal (optional; needed for get_recent_bills)
-export COURT_LISTENER_API_KEY="..." # us-legal (optional)
+export CONGRESS_API_KEY="..."     # us-legal (needed for get_recent_bills and other direct Congress.gov tools)
+export COURT_LISTENER_API_KEY="..." # us-legal (needed for court-opinion search)
 export GOVINFO_API_KEY="..."      # us-legal (optional; defaults to GovInfo's DEMO_KEY)
 ```
 

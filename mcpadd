@@ -89,7 +89,8 @@ add_one() {
       claude mcp add -s "$SCOPE" fetch -- uvx mcp-server-fetch
       ;;
     pdf-reader)
-      claude mcp add -s "$SCOPE" pdf-reader -- uvx mcp-read-pdf
+      # mcp-read-pdf 0.1.1 needs the 1.x MCP SDK (2.x removed mcp.server.fastmcp)
+      claude mcp add -s "$SCOPE" pdf-reader -- uvx --with 'mcp<2' mcp-read-pdf
       ;;
     xcode)
       local dir="$SRC_DIR/xcode-mcp-server"

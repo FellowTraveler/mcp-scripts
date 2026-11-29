@@ -73,7 +73,7 @@ mcpremove --all
 | `neo4j-cypher` | Neo4j Cypher queries — writes `NEO4J_URI/USERNAME/PASSWORD/DATABASE` defaults to `.env` |
 | `repowise` | Codebase intelligence — project scope only |
 | `cerebra-legal` | Legal reasoning (auto-cloned, requires Node) — project/local scope only |
-| `us-legal` | Congress.gov + CourtListener — project/local scope only |
+| `us-legal` | Congress.gov, Federal Register, CourtListener (auto-cloned from a maintained fork, requires Node) — project/local scope only |
 
 ## LSP Plugins
 
@@ -105,7 +105,15 @@ first use. They land in `$HOME/src/` by default. Override with:
 export MCP_SRC_DIR="$HOME/your/preferred/dir"
 ```
 
-Affected servers: `rust-docs`, `xcode`, `cerebra-legal`
+Affected servers: `rust-docs`, `xcode`, `cerebra-legal`, `us-legal`
+
+Clones are built with `npm install --ignore-scripts`, so a cloned package's
+install hooks never run. Existing clones are not updated automatically; to
+update one:
+
+```sh
+cd "$MCP_SRC_DIR/<repo>" && git pull --ff-only && npm install --ignore-scripts && npm run build
+```
 
 ### API keys
 
@@ -115,9 +123,15 @@ Add to `~/.zshrc` or `~/.bashrc` as needed:
 export PERPLEXITY_API_KEY="..."   # perplexity-ask
 export BRAVE_API_KEY="..."        # brave-search
 export N8N_API_KEY="..."          # n8n
-export CONGRESS_API_KEY="..."     # us-legal (optional)
+export CONGRESS_API_KEY="..."     # us-legal (optional; needed for get_recent_bills)
 export COURT_LISTENER_API_KEY="..." # us-legal (optional)
+export GOVINFO_API_KEY="..."      # us-legal (optional; defaults to GovInfo's DEMO_KEY)
 ```
+
+`mcpadd` stores a reference such as `${BRAVE_API_KEY}`, never the key itself,
+so a `--scope project` `.mcp.json` is safe to commit. Claude Code fills in the
+value from its environment each time it starts the server, so the variable
+must be exported in the shell that launches `claude`.
 
 ### Puppeteer browser
 

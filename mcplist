@@ -32,7 +32,7 @@ echo "Project/local scope only (never user/global):"
 cat <<'RESTRICTED'
 repowise         [project scope only — installs via uv, runs repowise init (~25 min, ~$50)]
 cerebra-legal    [project/local scope only — auto-clones github.com/yoda-digital/mcp-cerebra-legal-server]
-us-legal         [project/local scope only — requires CONGRESS_API_KEY, COURT_LISTENER_API_KEY]
+us-legal         [project/local scope only — auto-clones github.com/FellowTraveler/us-legal-mcp; optional CONGRESS_API_KEY, COURT_LISTENER_API_KEY, GOVINFO_API_KEY]
 RESTRICTED
 
 echo

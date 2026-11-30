@@ -35,7 +35,7 @@ mcpadd sequential-thinking fetch calculator
 
 # Add at a specific scope
 mcpadd --scope user brave-search
-mcpadd --scope project repowise
+mcpadd repowise
 
 # Remove servers
 mcpremove fetch
@@ -71,7 +71,7 @@ mcpremove --all
 | `crypto-market-data` | Crypto.com market data (remote HTTP server) |
 | `obsidian` | Obsidian vault access — needs the "Local REST API" Obsidian plugin; writes `OBSIDIAN_API_KEY/HOST/PORT` to `.env` |
 | `neo4j-cypher` | Neo4j Cypher queries — writes `NEO4J_URI/USERNAME/PASSWORD/DATABASE` defaults to `.env` |
-| `repowise` | Codebase intelligence — project scope only |
+| `repowise` | Codebase intelligence, with its Claude Code and git hooks — project/local scope only |
 | `cerebra-legal` | Legal reasoning (auto-cloned, requires Node) — project/local scope only |
 | `us-legal` | Congress.gov, Federal Register, CourtListener (auto-cloned from a maintained fork, requires Node) — project/local scope only |
 | `courtlistener` | Official [CourtListener](https://www.courtlistener.com/help/mcp) case law server (hosted) — sign in with a free CourtListener account via `/mcp`; project/local scope only |
@@ -149,9 +149,18 @@ mcpadd puppeteer
 
 Claude Code supports three scopes: `local` (default), `user`, and `project`.
 
-`repowise` always uses `project` scope regardless of `--scope` — it is stored
-in `.mcp.json` and shared with the team. On first add it runs `repowise init`,
-which indexes the codebase (~25 min, ~$50 in LLM API costs).
+`repowise` goes at the scope given (default `local`); `user` is refused. On first
+add it runs `repowise init --no-editor-setup`, which indexes the codebase (~25 min,
+~$50 in LLM API costs) and writes nothing outside `.repowise/`: no global hooks, no
+user-scope entry, no Claude Desktop entry. The server entry and every hook set
+`REPOWISE_SKIP_EDITOR_SETUP=1`, so repowise never registers itself globally later
+either. `mcpadd` then installs repowise's Claude Code hooks at the same scope
+(`.claude/settings.local.json` for local, `.claude/settings.json` for project) and
+git hooks that keep the index current (see `repowise-hooks`). Re-running
+`mcpadd repowise` in an indexed repo brings an older setup up to date;
+`mcpremove repowise` removes the server and both kinds of hooks. Avoid
+`repowise doctor --repair` and `repowise agents add/refresh`: those write
+user-scope and Claude Desktop config regardless.
 
 `cerebra-legal`, `us-legal`, `courtlistener` and `vaquill` are restricted to `project` or `local` scope.
 

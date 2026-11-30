@@ -1,0 +1,130 @@
+#!/bin/bash
+# Install or remove repowise's hooks for THIS repo, at the same scope as its repowise MCP
+# server. Run from the repo root.
+#   repowise-hooks install [local|project]   (default local)
+#   repowise-hooks remove  [local|project]
+#
+# Claude Code hooks:
+#   local   -> .claude/settings.local.json (not committed)
+#   project -> .claude/settings.json        (committed)
+# user/global scope is refused: repowise is never registered globally.
+# Every hook sets REPOWISE_SKIP_EDITOR_SETUP=1, so repowise's self-heal migrations can never
+# write user-scope, Claude Desktop or global-hook config from inside a hook run.
+#
+# Git hooks (post-commit, post-merge, post-rewrite) keep the index current. Each runs
+# $REPOWISE_UPDATE_SCRIPT (default ~/.claude/bin/repowise-stop-update.sh) detached, logging to
+# $REPOWISE_UPDATE_LOG. Without that script, repowise's own post-commit hook is installed.
+# A hook file holding anything else, or hooks managed via core.hooksPath (Husky), are left alone.
+set -euo pipefail
+action=${1:-}; scope=${2:-local}
+case "$action" in install|remove) ;; *) echo "usage: repowise-hooks install|remove [local|project]" >&2; exit 2;; esac
+case "$scope" in
+  local)   file="$(pwd)/.claude/settings.local.json" ;;
+  project) file="$(pwd)/.claude/settings.json" ;;
+  *) echo "Error: repowise hooks are local or project scope only, not '$scope'" >&2; exit 2 ;;
+esac
+if [ "$action" = install ] && [ ! -d "$(pwd)/.repowise" ]; then
+  echo "Error: no .repowise index in $(pwd)" >&2; exit 1
+fi
+
+UPDATE_SCRIPT="${REPOWISE_UPDATE_SCRIPT:-$HOME/.claude/bin/repowise-stop-update.sh}"
+UPDATE_LOG="${REPOWISE_UPDATE_LOG:-$HOME/.claude/repowise-stop.log}"
+GIT_HOOK_TAG="# Update this worktree's repowise index after a commit, merge or rewrite"
+GIT_HOOKS=(post-commit post-merge post-rewrite)
+
+claude_hooks() {
+python3 - "$action" "$file" <<'EOF'
+import json, os, sys
+action, path = sys.argv[1], sys.argv[2]
+if action == "remove" and not os.path.exists(path):
+    print(f"no repowise hooks to remove ({path} does not exist)"); sys.exit(0)
+os.makedirs(os.path.dirname(path), exist_ok=True)
+PRE = "export REPOWISE_SKIP_EDITOR_SETUP=1; "
+def run(tool):
+    return PRE + f"command -v {tool} >/dev/null 2>&1 && exec {tool}; exit 0"
+GIT = (PRE + 'input=$(cat); case "$input" in *"git commit"*|*"git pull"*|*"git merge"*|'
+       '*"git rebase"*|*"git cherry-pick"*) command -v repowise-augment >/dev/null 2>&1 && '
+       'printf "%s" "$input" | repowise-augment;; esac; exit 0')
+HOOKS = {
+    "PreToolUse": [{"matcher": "Bash|PowerShell", "hooks": [{"type": "command", "command": run("repowise-rewrite"), "timeout": 5}]}],
+    "PostToolUse": [
+        {"matcher": "Grep|Glob|Read|Edit|Write|mcp__.*[Rr]epowise.*__.*", "hooks": [{"type": "command", "command": run("repowise-augment"), "timeout": 10}]},
+        {"matcher": "Bash|PowerShell", "hooks": [{"type": "command", "command": GIT, "timeout": 10}]},
+    ],
+    "SessionStart": [{"matcher": "startup|resume|clear", "hooks": [{"type": "command", "command": run("repowise-augment"), "timeout": 10, "statusMessage": "Loading repowise context..."}]}],
+    "PostToolUseFailure": [{"matcher": "Read|Edit|Write|Grep|Glob|NotebookEdit", "hooks": [{"type": "command", "command": run("repowise-augment"), "timeout": 10}]}],
+}
+is_ours = lambda h: "repowise-augment" in h.get("command", "") or "repowise-rewrite" in h.get("command", "")
+s = json.load(open(path)) if os.path.exists(path) else {}
+hooks = s.setdefault("hooks", {})
+# Remove any existing repowise hooks first, so install is idempotent and remove is complete.
+for ev in list(hooks):
+    groups = []
+    for g in hooks[ev]:
+        kept = [h for h in g.get("hooks", []) if not is_ours(h)]
+        if kept:
+            g["hooks"] = kept; groups.append(g)
+    if groups: hooks[ev] = groups
+    else: del hooks[ev]
+if action == "install":
+    for ev, groups in HOOKS.items():
+        hooks.setdefault(ev, []).extend(groups)
+if not hooks: s.pop("hooks", None)
+tmp = path + ".tmp"
+json.dump(s, open(tmp, "w"), indent=2); os.replace(tmp, path)
+print(f"repowise hooks {'installed in' if action == 'install' else 'removed from'} {path}")
+EOF
+}
+
+# A git hook file minus every line that runs a repowise update: ours, and repowise's own block.
+_strip_repowise_lines() {
+  sed '/# repowise-hook-start/,/# repowise-hook-end/d' "$1" \
+    | grep -vF -e "$GIT_HOOK_TAG" -e "$(basename "$UPDATE_SCRIPT")" -e '[ -d "$PWD/.repowise" ] || exit 0' || true
+}
+
+# True when a git hook file does something besides running a repowise update (e.g. Git LFS).
+_shared_git_hook() {
+  _strip_repowise_lines "$1" | grep -v -e '^#!' -e '^exit 0$' | grep -q '[^[:space:]]'
+}
+
+git_hooks() {
+  git rev-parse --git-dir >/dev/null 2>&1 || { echo "not a git repository — no git hooks"; return 0; }
+  local hooks_path; hooks_path=$(git config core.hooksPath || true)
+  if [ -n "$hooks_path" ]; then
+    echo "git hooks are managed via core.hooksPath ($hooks_path) — left alone"; return 0
+  fi
+  if [ "$action" = install ] && [ ! -x "$UPDATE_SCRIPT" ]; then
+    REPOWISE_SKIP_EDITOR_SETUP=1 repowise hook install .; return
+  fi
+  local dir f h; dir=$(git rev-parse --git-path hooks)
+  mkdir -p "$dir"
+  for h in "${GIT_HOOKS[@]}"; do
+    f="$dir/$h"
+    [ -f "$f" ] || [ "$action" = install ] || continue
+    if [ -f "$f" ] && _shared_git_hook "$f"; then
+      # Shared with other work: rewrite only the repowise lines, appended at the end.
+      _strip_repowise_lines "$f" > "$f.tmp"
+      local done_msg="removed from"
+      if [ "$action" = install ]; then
+        printf '%s (detached; never blocks git).\n[ -d "$PWD/.repowise" ] && nohup "%s" >> "%s" 2>&1 &\n' \
+          "$GIT_HOOK_TAG" "$UPDATE_SCRIPT" "$UPDATE_LOG" >> "$f.tmp"
+        done_msg="appended to"
+      fi
+      mv "$f.tmp" "$f"; chmod +x "$f"
+      echo "git $h hook: repowise update $done_msg $f"
+      continue
+    fi
+    if [ "$action" = install ]; then
+      printf '#!/bin/sh\n%s (detached; never blocks git).\n[ -d "$PWD/.repowise" ] || exit 0\nnohup "%s" >> "%s" 2>&1 &\nexit 0\n' \
+        "$GIT_HOOK_TAG" "$UPDATE_SCRIPT" "$UPDATE_LOG" > "$f"
+      chmod +x "$f"
+      echo "git $h hook installed: $f"
+    else
+      rm -f "$f"
+      echo "git $h hook removed: $f"
+    fi
+  done
+}
+
+claude_hooks
+git_hooks

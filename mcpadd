@@ -210,35 +210,58 @@ add_one() {
         -- uvx mcp-neo4j-cypher
       ;;
     repowise)
-      # repowise is ALWAYS project scope — shared via .mcp.json, never user/global
-      if [[ "$SCOPE" != "project" ]]; then
-        echo "Note: repowise is always added at project scope (ignoring --scope $SCOPE)"
+      # repowise goes at the scope given (default local) — local or project only, never
+      # user/global and never Claude Desktop. Its Claude Code hooks go at the same scope.
+      if [[ "$SCOPE" != "local" && "$SCOPE" != "project" ]]; then
+        echo "Error: repowise must be at local or project scope, not $SCOPE" >&2
+        return 1
       fi
       if ! command -v repowise &>/dev/null; then
-        echo "repowise not found — installing via uv..."
-        if ! uv tool install repowise; then
+        echo "repowise not found — installing via uv (pinned)..."
+        if ! uv tool install 'repowise==0.62.0'; then
           echo "Error: failed to install repowise" >&2
           return 1
         fi
       fi
       if [ ! -d "$(pwd)/.repowise" ]; then
+        if [ -z "${OPENROUTER_API_KEY:-}" ]; then
+          echo "Error: OPENROUTER_API_KEY not set" >&2
+          return 1
+        fi
         echo "No .repowise index found — running repowise init (~25 min, ~\$50 in LLM API costs)..."
-        if ! repowise init "$(pwd)"; then
+        : "${REPOWISE_PROVIDER:=openrouter}"
+        : "${REPOWISE_MODEL:=google/gemini-3.1-flash-lite-preview}"
+        : "${REPOWISE_EMBEDDER:=openrouter}"
+        # --no-editor-setup: init must never touch ~/.claude/settings.json (global hooks),
+        # ~/.claude.json (user-scope MCP) or Claude Desktop's config.
+        # Unset the other keys: with GEMINI_API_KEY set, repowise embeds through the
+        # direct Gemini API instead of OpenRouter.
+        if ! env -u GEMINI_API_KEY -u GOOGLE_API_KEY -u OPENAI_API_KEY REPOWISE_SKIP_EDITOR_SETUP=1 \
+            repowise init --no-editor-setup --provider "$REPOWISE_PROVIDER" --model "$REPOWISE_MODEL" \
+            --embedder "$REPOWISE_EMBEDDER" "$(pwd)"; then
           echo "Error: repowise init failed" >&2
           return 1
         fi
-      fi
-      local out
-      if ! out=$(claude mcp add-json -s project repowise \
-        "{\"command\": \"repowise\", \"args\": [\"mcp\", \"$(pwd)\", \"--transport\", \"stdio\"], \"description\": \"repowise: codebase intelligence — docs, graph, git signals, dead code, decisions\"}" 2>&1); then
-        if echo "$out" | grep -qi "already exists"; then
-          echo "repowise already configured in .mcp.json"
-        else
-          echo "$out" >&2
+      else
+        # An index made without --no-editor-setup has no opt-out recorded, so every
+        # `repowise update` would rewrite .claude/CLAUDE.md and its git hook. Record it.
+        if ! REPOWISE_SKIP_EDITOR_SETUP=1 repowise config set editor_setup false >/dev/null; then
+          echo "Error: failed to set repowise editor_setup false" >&2
           return 1
         fi
-      else
-        echo "$out"
+      fi
+      # The resolved path, so the server starts even where PATH lacks the uv tool bin dir.
+      local entry="{\"command\": \"$(command -v repowise)\", \"args\": [\"mcp\", \"$(pwd)\", \"--transport\", \"stdio\"], \"env\": {\"REPOWISE_SKIP_EDITOR_SETUP\": \"1\"}, \"description\": \"repowise: codebase intelligence — docs, graph, git signals, dead code, decisions\"}"
+      # Re-register an existing entry, so one from an older mcpadd picks up the current shape.
+      claude mcp remove -s "$SCOPE" repowise >/dev/null 2>&1 || true
+      if ! claude mcp add-json -s "$SCOPE" repowise "$entry"; then
+        echo "Error: failed to register repowise ($SCOPE scope)" >&2
+        return 1
+      fi
+      # The augment and rewrite hooks, at the same scope as the server (never global).
+      if ! "$(dirname "$0")/repowise-hooks" install "$SCOPE"; then
+        echo "Error: failed to install repowise hooks" >&2
+        return 1
       fi
       ;;
     cerebra-legal)

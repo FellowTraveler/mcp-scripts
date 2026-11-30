@@ -97,7 +97,7 @@ fi
 # Some servers are always registered at a fixed scope regardless of --scope
 effective_scope() {
   case "$1" in
-    repowise) echo "project" ;;
+    repowise) echo "$SCOPE" ;;  # local or project, as mcpadd registered it
     *) echo "$SCOPE" ;;
   esac
 }
@@ -105,6 +105,10 @@ effective_scope() {
 status=0
 for NAME in "${NAMES[@]}"; do
   ESCOPE="$(effective_scope "$NAME")"
+  if [[ "$NAME" == "repowise" && "$ESCOPE" != "local" && "$ESCOPE" != "project" ]]; then
+    echo "✗ repowise is only ever at local or project scope, not $ESCOPE" >&2
+    status=1; continue
+  fi
   echo "→ Removing (scope=$ESCOPE): $NAME"
   if is_plugin "$NAME"; then
     REMOVE_CMD=(claude plugin uninstall -s "$ESCOPE" "${NAME}@${PLUGIN_MARKETPLACE}")
@@ -116,6 +120,11 @@ for NAME in "${NAMES[@]}"; do
     status=1
   else
     echo "✓ Removed: $NAME"
+  fi
+  # Remove repowise's hooks at that scope even when the server was not found there,
+  # so a mismatched scope or a deleted index never leaves them behind.
+  if [[ "$NAME" == "repowise" ]]; then
+    "$(dirname "$0")/repowise-hooks" remove "$ESCOPE" || status=1
   fi
 done
 

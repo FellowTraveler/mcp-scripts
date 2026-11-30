@@ -74,6 +74,8 @@ mcpremove --all
 | `repowise` | Codebase intelligence — project scope only |
 | `cerebra-legal` | Legal reasoning (auto-cloned, requires Node) — project/local scope only |
 | `us-legal` | Congress.gov, Federal Register, CourtListener (auto-cloned from a maintained fork, requires Node) — project/local scope only |
+| `courtlistener` | Official [CourtListener](https://www.courtlistener.com/help/mcp) case law server (hosted) — sign in with a free CourtListener account via `/mcp`; project/local scope only |
+| `vaquill` | [Vaquill](https://vaquill.ai/mcp) US federal and state statutes, regulations and court rules (hosted) — sign in via `/mcp`; pay-per-use credits; project/local scope only |
 
 ## LSP Plugins
 
@@ -151,4 +153,8 @@ Claude Code supports three scopes: `local` (default), `user`, and `project`.
 in `.mcp.json` and shared with the team. On first add it runs `repowise init`,
 which indexes the codebase (~25 min, ~$50 in LLM API costs).
 
-`cerebra-legal` and `us-legal` are restricted to `project` or `local` scope.
+`cerebra-legal`, `us-legal`, `courtlistener` and `vaquill` are restricted to `project` or `local` scope.
+
+`courtlistener` and `vaquill` are hosted servers that use sign-in (OAuth), so
+no key is stored anywhere: after `mcpadd`, run `/mcp` in Claude Code, pick the
+server and sign in once.

@@ -33,6 +33,8 @@ cat <<'RESTRICTED'
 repowise         [project scope only — installs via uv, runs repowise init (~25 min, ~$50)]
 cerebra-legal    [project/local scope only — auto-clones github.com/yoda-digital/mcp-cerebra-legal-server]
 us-legal         [project/local scope only — auto-clones github.com/FellowTraveler/us-legal-mcp; COURT_LISTENER_API_KEY for court opinions, CONGRESS_API_KEY for direct Congress.gov tools, optional GOVINFO_API_KEY]
+courtlistener    [project/local scope only — official CourtListener case law server; sign in via /mcp]
+vaquill          [project/local scope only — US federal + state statutes; sign in via /mcp; pay-per-use credits]
 RESTRICTED
 
 echo

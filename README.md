@@ -155,6 +155,14 @@ which indexes the codebase (~25 min, ~$50 in LLM API costs).
 
 `cerebra-legal`, `us-legal`, `courtlistener` and `vaquill` are restricted to `project` or `local` scope.
 
+**Vaquill credits:** 1 credit = $0.01. Resolving a citation costs 2 credits; a
+statute search costs 4 credits, plus about 6 per result if full text is requested.
+New accounts have received free starter credits on sign-in (1,000 credits in our
+case, valid for three months). Buy more on the vaquill.ai website (minimum 500
+credits, $5); signing in through /mcp does not offer a purchase. Checking the
+balance (`get_credit_balance`) and prices (`get_pricing`) is free. Rate limits:
+30 calls a minute, 500 an hour, 1,000 a day.
+
 `courtlistener` and `vaquill` are hosted servers that use sign-in (OAuth), so
 no key is stored anywhere: after `mcpadd`, run `/mcp` in Claude Code, pick the
 server and sign in once.

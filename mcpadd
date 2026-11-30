@@ -223,12 +223,14 @@ add_one() {
           return 1
         fi
       fi
-      if [ ! -d "$(pwd)/.repowise" ]; then
+      # state.json is written only when an index completes; a crashed init leaves
+      # .repowise/ without it, and that index must be built again, not registered.
+      if [ ! -f "$(pwd)/.repowise/state.json" ]; then
         if [ -z "${OPENROUTER_API_KEY:-}" ]; then
           echo "Error: OPENROUTER_API_KEY not set" >&2
           return 1
         fi
-        echo "No .repowise index found — running repowise init (~25 min, ~\$50 in LLM API costs)..."
+        echo "No complete .repowise index — running repowise init (~25 min, ~\$50 in LLM API costs)..."
         : "${REPOWISE_PROVIDER:=openrouter}"
         : "${REPOWISE_MODEL:=google/gemini-3.1-flash-lite-preview}"
         : "${REPOWISE_EMBEDDER:=openrouter}"
@@ -237,7 +239,7 @@ add_one() {
         # Unset the other keys: with GEMINI_API_KEY set, repowise embeds through the
         # direct Gemini API instead of OpenRouter.
         if ! env -u GEMINI_API_KEY -u GOOGLE_API_KEY -u OPENAI_API_KEY REPOWISE_SKIP_EDITOR_SETUP=1 \
-            repowise init --no-editor-setup --provider "$REPOWISE_PROVIDER" --model "$REPOWISE_MODEL" \
+            repowise init --no-editor-setup --no-workspace --provider "$REPOWISE_PROVIDER" --model "$REPOWISE_MODEL" \
             --embedder "$REPOWISE_EMBEDDER" "$(pwd)"; then
           echo "Error: repowise init failed" >&2
           return 1
